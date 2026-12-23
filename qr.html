@@ -33,7 +33,8 @@
     </div>
     <div class="mb-4">
       <label class="block text-xs font-semibold text-gray-600 mb-1">លេខកូដ QR សម្ងាត់ (ត្រូវដូចក្នុង Apps Script)</label>
-      <input type="text" id="qrTextInput" value="FACTORY_GATE_MAIN_2026" oninput="updatePoster()" class="w-full px-3 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-mono font-bold text-sm bg-gray-50">
+      <p class="text-xs text-rose-600 font-semibold mb-2">⚠️ កុំប្រើកូដដែលអ្នកដទៃដឹង ឬកូដចាស់ដែលធ្លាប់ចែករំលែក។ កុំថតរូប QR ផ្ញើចែករំលែក — អ្នកមានរូប QR អាចស្កេនចុះវត្តមានពីចម្ងាយបាន។</p>
+      <input type="text" id="qrTextInput" value="" placeholder="វាយលេខកូដ QR សម្ងាត់របស់រោងចក្រអ្នក (ត្រូវដូចក្នុង Apps Script)" oninput="updatePoster()" class="w-full px-3 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-mono font-bold text-sm bg-gray-50">
     </div>
 
     <!-- ប៊ូតុងបញ្ជា -->
@@ -106,10 +107,14 @@
     function updatePoster() {
       const fName = document.getElementById("factoryNameInput").value.trim() || "ឈ្មោះរោងចក្រ";
       const gName = document.getElementById("gateNameInput").value.trim() || "ច្រកទ្វារ";
-      const qrText = document.getElementById("qrTextInput").value.trim() || "FACTORY_GATE_MAIN_2026";
+      const qrText = document.getElementById("qrTextInput").value.trim();
 
       document.getElementById("factoryTitle").innerText = fName;
       document.getElementById("gateTitle").innerText = gName;
+      if (!qrText) {
+        document.getElementById("qrcode").innerHTML = '<p class="text-sm text-gray-400 font-semibold py-16 px-4">សូមវាយលេខកូដ QR សម្ងាត់ខាងលើសិន ទើប QR បង្ហាញ</p>';
+        return;
+      }
       renderQR(qrText);
     }
 

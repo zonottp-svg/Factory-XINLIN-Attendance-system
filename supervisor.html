@@ -73,6 +73,10 @@
     // ⚠️ ដាក់ Web App URL របស់អ្នកត្រង់នេះ ⚠️
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzSi2SLRiX0cx077rWHqq1Rptqe1WH4VqVIpXxEDxnSTtNraCbbKN0IhFHnHeel2LA/exec";
 
+    function esc(v) {
+      return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
     let supPass = sessionStorage.getItem("factory_sup_pass") || "";
     let workerList = [];
     let selectedWorkerId = "";
@@ -119,11 +123,17 @@
       const filtered = workerList.filter(w => w.id.toLowerCase().includes(q) || w.name.toLowerCase().includes(q) || w.line.toLowerCase().includes(q));
       const box = document.getElementById("workerDropdown");
       box.innerHTML = filtered.slice(0, 20).map(w => `
-        <div onclick="selectWorker('${w.id}', '${w.name}', '${w.line}')" class="p-2.5 hover:bg-indigo-50 cursor-pointer flex justify-between items-center">
-          <span><b class="text-indigo-700">${w.id}</b> - ${w.name}</span>
-          <span class="text-gray-400 text-[10px]">${w.line}</span>
+        <div data-worker-id="${esc(w.id)}" class="p-2.5 hover:bg-indigo-50 cursor-pointer flex justify-between items-center">
+          <span><b class="text-indigo-700">${esc(w.id)}</b> - ${esc(w.name)}</span>
+          <span class="text-gray-400 text-[10px]">${esc(w.line)}</span>
         </div>
       `).join("") || `<div class="p-3 text-center text-gray-400">រកមិនឃើញឈ្មោះទេ</div>`;
+      box.querySelectorAll("[data-worker-id]").forEach(el => {
+        el.addEventListener("click", () => {
+          const w = workerList.find(x => String(x.id) === el.getAttribute("data-worker-id"));
+          if (w) selectWorker(w.id, w.name, w.line);
+        });
+      });
     }
 
     function selectWorker(id, name, line) {

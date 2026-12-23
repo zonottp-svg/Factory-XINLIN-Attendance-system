@@ -68,7 +68,7 @@
     }
 
     document.getElementById("workerId").value = localStorage.getItem("factory_worker_id") || "";
-    document.getElementById("pin").value = localStorage.getItem("factory_pin") || "";
+    localStorage.removeItem("factory_pin"); // លុប PIN ចាស់ដែលធ្លាប់រក្សាទុកចេញ (សុវត្ថិភាព)
 
     let html5QrCode = null;
     let savedQrCode = "";
@@ -85,6 +85,15 @@
       box.innerText = msg;
     }
 
+    function resetToStart(msg) {
+      if (selfieStream) { selfieStream.getTracks().forEach(track => track.stop()); selfieStream = null; }
+      document.getElementById("selfieSection").classList.add("hidden");
+      document.getElementById("reader-container").classList.add("hidden");
+      document.getElementById("inputSection").classList.remove("hidden");
+      document.getElementById("btnStart").classList.remove("hidden");
+      showStatus(msg, false);
+    }
+
     function startScanner() {
       const wId = document.getElementById("workerId").value.trim();
       const pin = document.getElementById("pin").value.trim();
@@ -93,7 +102,6 @@
         return;
       }
       localStorage.setItem("factory_worker_id", wId);
-      localStorage.setItem("factory_pin", pin);
 
       document.getElementById("btnStart").classList.add("hidden");
       document.getElementById("reader-container").classList.remove("hidden");
@@ -120,6 +128,10 @@
     }
 
     function startSelfieCapture() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        resetToStart("❌ ទូរស័ព្ទនេះបើកកាមេរ៉ា Selfie មិនបានទេ ដូច្នេះមិនបានកត់ត្រាវត្តមានទេ។ សូមអនុញ្ញាតកាមេរ៉ា ឬសាកលើទូរស័ព្ទផ្សេង។");
+        return;
+      }
       document.getElementById("selfieSection").classList.remove("hidden");
 
       navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } })
@@ -142,8 +154,7 @@
           }, 1000);
         })
         .catch(err => {
-          document.getElementById("selfieSection").classList.add("hidden");
-          submitAttendance(savedQrCode, null, null, "");
+          resetToStart("❌ មិនអាចបើកកាមេរ៉ា Selfie បានទេ ដូច្នេះមិនបានកត់ត្រាវត្តមានទេ។ សូមអនុញ្ញាតឱ្យប្រើកាមេរ៉ា រួចសាកស្កេនម្តងទៀត។");
         });
     }
 
@@ -164,14 +175,18 @@
 
       showStatus("កំពុងផ្ញើទិន្នន័យ និងរូបថត...", true);
 
+      if (!photoBase64) {
+        resetToStart("❌ ថតរូប Selfie មិនបានទេ ដូច្នេះមិនបានកត់ត្រាវត្តមានទេ។ សូមសាកស្កេនម្តងទៀត។");
+        return;
+      }
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           pos => submitAttendance(savedQrCode, pos.coords.latitude, pos.coords.longitude, photoBase64),
-          () => submitAttendance(savedQrCode, null, null, photoBase64),
+          () => resetToStart("❌ មិនអាចយកទីតាំង GPS បានទេ ដូច្នេះមិនបានកត់ត្រាវត្តមានទេ។ សូមបើក Location/GPS និងអនុញ្ញាតទីតាំង រួចសាកស្កេនម្តងទៀត។"),
           { timeout: 7000 }
         );
       } else {
-        submitAttendance(savedQrCode, null, null, photoBase64);
+        resetToStart("❌ ទូរស័ព្ទនេះគ្មាន GPS ទេ ដូច្នេះមិនបានកត់ត្រាវត្តមានទេ។ សូមសាកលើទូរស័ព្ទដែលមាន GPS។");
       }
     }
 

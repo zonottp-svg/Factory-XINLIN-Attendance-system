@@ -107,7 +107,7 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div><label class="block text-xs font-semibold text-gray-600 mb-1">ផ្នែក / Line</label><input type="text" id="newWLine" placeholder="Line 1" required class="w-full px-3 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-sm"></div>
-              <div><label class="block text-xs font-semibold text-gray-600 mb-1">PIN ស្កេន (៤ ខ្ទង់)</label><input type="text" id="newWPin" placeholder="1234" maxlength="4" required class="w-full px-3 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-sm"></div>
+              <div><label class="block text-xs font-semibold text-gray-600 mb-1">PIN ស្កេន (៤ ខ្ទង់)</label><input type="text" id="newWPin" placeholder="****" maxlength="4" required class="w-full px-3 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-sm"></div>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <div><label class="block text-[11px] font-semibold text-gray-600 mb-1">ប្រាក់ខែគោល ($)</label><input type="number" id="newWSalary" value="208" required class="w-full px-2.5 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-sm"></div>
@@ -313,6 +313,13 @@
     // ⚠️ ដាក់ Web App URL របស់អ្នកត្រង់នេះ ⚠️
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzSi2SLRiX0cx077rWHqq1Rptqe1WH4VqVIpXxEDxnSTtNraCbbKN0IhFHnHeel2LA/exec";
 
+    function esc(v) {
+      return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function jsArg(v) {
+      return "'" + String(v == null ? "" : v).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/</g, "\\x3c") + "'";
+    }
+
     let adminPassword = sessionStorage.getItem("factory_admin_pass") || "";
     let allTodayRecords = [], allAbsentWorkers = [], allWorkers = [], allMonthlyReport = [], allPayroll = [], allHolidays = [];
     let currentWorkerDetail = null;
@@ -322,12 +329,30 @@
     document.getElementById("newWJoinDate").value = todayStr;
     document.getElementById("detailMonth").value = todayStr.substring(0, 7);
 
-    if (adminPassword) showDashboard();
+    if (adminPassword) verifyAdmin(adminPassword, true);
+
+    function verifyAdmin(pass, silent) {
+      fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "GET_DASHBOARD", adminPass: pass, date: todayStr }) })
+        .then(res => res.json())
+        .then(data => {
+          if (!data.success) {
+            adminPassword = "";
+            sessionStorage.removeItem("factory_admin_pass");
+            document.getElementById("adminPasswordInput").value = "";
+            if (!silent) alert(data.message || "លេខកូដសម្ងាត់មិនត្រឹមត្រូវទេ!");
+            return;
+          }
+          adminPassword = pass;
+          sessionStorage.setItem("factory_admin_pass", pass);
+          showDashboard();
+        })
+        .catch(err => { if (!silent) alert("មានបញ្ហាភ្ជាប់ទៅប្រព័ន្ធ: " + err.message); });
+    }
 
     function loginAdmin() {
       const pass = document.getElementById("adminPasswordInput").value.trim();
       if (!pass) return alert("សូមវាយលេខកូដសម្ងាត់!");
-      adminPassword = pass; sessionStorage.setItem("factory_admin_pass", pass); showDashboard();
+      verifyAdmin(pass, false);
     }
 
     function logoutAdmin() { sessionStorage.removeItem("factory_admin_pass"); location.reload(); }
@@ -442,8 +467,8 @@
     function downloadWorkerTemplate() {
       exportAoaToExcel([
         ["ID (អត្តលេខ)", "Name (ឈ្មោះ)", "Line (ផ្នែក)", "Shift (វេន)", "PIN (៤ខ្ទង់)", "Base_Salary ($)", "Allowance ($)", "Bonus ($)", "NSSF_No (លេខបណ្ណ ប.ស.ស)", "Phone (លេខទូរស័ព្ទ)", "Join_Date (ថ្ងៃចូលធ្វើការ YYYY-MM-DD)"],
-        ["XL00001", "សុខ ដារ៉ា", "Line 1", "ព្រឹក", "1234", 208, 0, 10, "001234567", "012345678", todayStr],
-        ["XL00002", "ចាន់ ស្រីមុំ", "Line 2", "ព្រឹក", "5678", 208, 7, 10, "", "098765432", todayStr]
+        ["XL00001", "សុខ ដារ៉ា", "Line 1", "ព្រឹក", "", 208, 0, 10, "001234567", "012345678", todayStr],
+        ["XL00002", "ចាន់ ស្រីមុំ", "Line 2", "ព្រឹក", "", 208, 7, 10, "", "098765432", todayStr]
       ], "Worker_Import_Template.xlsx", "Template");
     }
 
@@ -455,20 +480,23 @@
           const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
           const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "" });
           const workersToUpload = [];
+          let skippedNoPin = 0;
           for (let i = 1; i < rows.length; i++) {
             const r = rows[i];
             const wId = (r[0] || "").toString().trim().toUpperCase();
             const wName = (r[1] || "").toString().trim();
             if (!wId || !wName) continue;
+            const wPin = (r[4] == null ? "" : r[4]).toString().trim();
+            if (!wPin) { skippedNoPin++; continue; }
             workersToUpload.push({
               id: wId, name: wName, line: (r[2] || "Line 1").toString().trim(), shift: (r[3] || "ព្រឹក").toString().trim(),
-              pin: (r[4] || "1234").toString().trim(), salary: r[5] === "" ? 208 : Number(r[5]),
+              pin: wPin, salary: r[5] === "" ? 208 : Number(r[5]),
               allowance: r[6] === "" ? 0 : Number(r[6]), bonus: r[7] === "" ? 10 : Number(r[7]),
               nssfNo: (r[8] || "").toString().trim(), phone: (r[9] || "").toString().trim(), joinDate: parseExcelDate(r[10])
             });
           }
-          if (workersToUpload.length === 0) { alert("រកមិនឃើញទិន្នន័យបុគ្គលិកក្នុង Excel ទេ!"); e.target.value = ""; return; }
-          if (!confirm("រកឃើញបុគ្គលិកចំនួន " + workersToUpload.length + " នាក់! បញ្ចូលទៅក្នុងប្រព័ន្ធឥឡូវនេះ?")) { e.target.value = ""; return; }
+          if (workersToUpload.length === 0) { alert("រកមិនឃើញទិន្នន័យបុគ្គលិកដែលមាន PIN ក្នុង Excel ទេ!" + (skippedNoPin ? " (រំលង " + skippedNoPin + " ជួរដែលគ្មាន PIN)" : "")); e.target.value = ""; return; }
+          if (!confirm("រកឃើញបុគ្គលិកចំនួន " + workersToUpload.length + " នាក់!" + (skippedNoPin ? " រំលង " + skippedNoPin + " ជួរដែលគ្មាន PIN។" : "") + " បញ្ចូលទៅក្នុងប្រព័ន្ធឥឡូវនេះ?")) { e.target.value = ""; return; }
 
           const btnLabel = document.getElementById("importBtnLabel");
           btnLabel.innerText = "⏳ កំពុងបញ្ចូល " + workersToUpload.length + " នាក់...";
@@ -496,8 +524,8 @@
 
     function exportWorkersExcel() {
       if (allWorkers.length === 0) return alert("គ្មានទិន្នន័យ!");
-      const rows = [["ID", "Name", "Line", "Shift", "PIN", "Base_Salary", "Allowance", "Bonus", "NSSF_No", "Phone", "Join_Date"]];
-      allWorkers.forEach(w => rows.push([w.id, w.name, w.line, w.shift, w.pin, Number(w.salary), Number(w.allowance), Number(w.bonus), w.nssfNo, w.phone, w.joinDate]));
+      const rows = [["ID", "Name", "Line", "Shift", "Base_Salary", "Allowance", "Bonus", "NSSF_No", "Phone", "Join_Date"]];
+      allWorkers.forEach(w => rows.push([w.id, w.name, w.line, w.shift, Number(w.salary), Number(w.allowance), Number(w.bonus), w.nssfNo, w.phone, w.joinDate]));
       exportAoaToExcel(rows, "Workers_List.xlsx", "Workers");
     }
 
@@ -544,19 +572,19 @@
       const fa = allAbsentWorkers.filter(r => r.workerId.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.line.toLowerCase().includes(q));
       document.getElementById("todayTableBody").innerHTML = fp.length ? fp.map(r => `
         <tr class="border-b hover:bg-slate-50">
-          <td class="p-3 font-bold"><button onclick="openWorkerDetail('${r.workerId}')" class="text-indigo-600 hover:underline">${r.workerId}</button></td>
-          <td class="p-3">${r.name}</td><td class="p-3">${r.line}</td>
-          <td class="p-3 font-semibold text-indigo-600">${r.inAM}</td><td class="p-3">${r.outAM}</td>
-          <td class="p-3 font-semibold text-indigo-600">${r.inPM}</td><td class="p-3">${r.outPM}</td>
-          <td class="p-3"><span class="px-2 py-1 bg-slate-100 rounded-md font-semibold text-[11px]">${r.status}</span></td>
-          <td class="p-3">${r.photo ? `<a href="${r.photo}" target="_blank" class="text-indigo-600 hover:underline font-bold">📷 មើលរូប</a>` : '-'}</td>
+          <td class="p-3 font-bold"><button onclick="openWorkerDetail(${jsArg(r.workerId)})" class="text-indigo-600 hover:underline">${esc(r.workerId)}</button></td>
+          <td class="p-3">${esc(r.name)}</td><td class="p-3">${esc(r.line)}</td>
+          <td class="p-3 font-semibold text-indigo-600">${esc(r.inAM)}</td><td class="p-3">${esc(r.outAM)}</td>
+          <td class="p-3 font-semibold text-indigo-600">${esc(r.inPM)}</td><td class="p-3">${esc(r.outPM)}</td>
+          <td class="p-3"><span class="px-2 py-1 bg-slate-100 rounded-md font-semibold text-[11px]">${esc(r.status)}</span></td>
+          <td class="p-3">${r.photo ? `<a href="${esc(r.photo)}" target="_blank" rel="noopener" class="text-indigo-600 hover:underline font-bold">📷 មើលរូប</a>` : '-'}</td>
         </tr>`).join("") : `<tr><td colspan="9" class="p-4 text-center text-gray-400">គ្មានទិន្នន័យស្កេនទេ។</td></tr>`;
 
       document.getElementById("absentTableBody").innerHTML = fa.length ? fa.map(w => `
         <tr class="border-b hover:bg-rose-50">
-          <td class="p-3 font-bold"><button onclick="openWorkerDetail('${w.workerId}')" class="text-indigo-600 hover:underline">${w.workerId}</button></td>
-          <td class="p-3">${w.name}</td><td class="p-3">${w.line}</td>
-          <td class="p-3 font-mono font-bold">${w.phone ? `<a href="tel:${w.phone}" class="text-indigo-600 hover:underline">📞 ${w.phone}</a>` : '<span class="text-gray-400">-</span>'}</td>
+          <td class="p-3 font-bold"><button onclick="openWorkerDetail(${jsArg(w.workerId)})" class="text-indigo-600 hover:underline">${esc(w.workerId)}</button></td>
+          <td class="p-3">${esc(w.name)}</td><td class="p-3">${esc(w.line)}</td>
+          <td class="p-3 font-mono font-bold">${w.phone ? `<a href="tel:${esc(w.phone)}" class="text-indigo-600 hover:underline">📞 ${esc(w.phone)}</a>` : '<span class="text-gray-400">-</span>'}</td>
           <td class="p-3"><span class="px-2 py-1 bg-rose-100 text-rose-700 rounded-md font-bold text-[11px]">មិនទាន់ស្កេន / អវត្តមាន</span></td>
         </tr>`).join("") : `<tr><td colspan="5" class="p-4 text-center text-emerald-600 font-bold">🎉 មកធ្វើការគ្រប់គ្នា ១០០%!</td></tr>`;
     }
@@ -573,19 +601,19 @@
       const filtered = allWorkers.filter(w => w.id.toLowerCase().includes(q) || w.name.toLowerCase().includes(q) || w.line.toLowerCase().includes(q) || (w.phone && w.phone.includes(q)));
       document.getElementById("workersTableBody").innerHTML = filtered.length ? filtered.map(w => `
         <tr class="border-b hover:bg-slate-50">
-          <td class="p-3 font-bold">${w.id}</td>
-          <td class="p-3"><div class="font-semibold">${w.name}</div><div class="text-[10px] text-gray-400">${w.line}</div></td>
-          <td class="p-3 font-mono font-semibold">${w.phone ? `<a href="tel:${w.phone}" class="text-indigo-600 hover:underline">${w.phone}</a>` : '<span class="text-gray-300">-</span>'}</td>
-          <td class="p-3 text-[11px]">${w.joinDate || '<span class="text-gray-300">-</span>'}</td>
+          <td class="p-3 font-bold">${esc(w.id)}</td>
+          <td class="p-3"><div class="font-semibold">${esc(w.name)}</div><div class="text-[10px] text-gray-400">${esc(w.line)}</div></td>
+          <td class="p-3 font-mono font-semibold">${w.phone ? `<a href="tel:${esc(w.phone)}" class="text-indigo-600 hover:underline">${esc(w.phone)}</a>` : '<span class="text-gray-300">-</span>'}</td>
+          <td class="p-3 text-[11px]">${w.joinDate ? esc(w.joinDate) : '<span class="text-gray-300">-</span>'}</td>
           <td class="p-3 text-[10px]">
-            <div>ប.ស.ស: <b>${w.nssfNo || '-'}</b></div>
+            <div>ប.ស.ស: <b>${esc(w.nssfNo || '-')}</b></div>
             <div>${w.deviceId ? `<span class="text-emerald-600 font-bold">🔒 ភ្ជាប់ទូរស័ព្ទហើយ</span>` : `<span class="text-gray-400">ទូរស័ព្ទទំនេរ</span>`}</div>
           </td>
-          <td class="p-3 font-semibold">$${w.salary} <div class="text-gray-400 text-[10px]">ឧ:$${w.allowance} | ទ:$${w.bonus}</div></td>
+          <td class="p-3 font-semibold">$${esc(w.salary)} <div class="text-gray-400 text-[10px]">ឧ:$${esc(w.allowance)} | ទ:$${esc(w.bonus)}</div></td>
           <td class="p-3 flex flex-wrap gap-1">
-            <button onclick="openWorkerDetail('${w.id}')" class="px-2 py-1 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded font-bold text-[11px]">📅</button>
-            ${w.deviceId ? `<button onclick="resetDevice('${w.id}')" class="px-2 py-1 bg-amber-100 text-amber-800 hover:bg-amber-200 rounded font-bold text-[11px]">🔓</button>` : ''}
-            <button onclick="deleteWorker('${w.id}')" class="px-2 py-1 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded font-bold text-[11px]">🗑️</button>
+            <button onclick="openWorkerDetail(${jsArg(w.id)})" class="px-2 py-1 bg-indigo-100 text-indigo-700 hover:bg-indigo-200 rounded font-bold text-[11px]">📅</button>
+            ${w.deviceId ? `<button onclick="resetDevice(${jsArg(w.id)})" class="px-2 py-1 bg-amber-100 text-amber-800 hover:bg-amber-200 rounded font-bold text-[11px]">🔓</button>` : ''}
+            <button onclick="deleteWorker(${jsArg(w.id)})" class="px-2 py-1 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded font-bold text-[11px]">🗑️</button>
           </td>
         </tr>`).join("") : `<tr><td colspan="7" class="p-4 text-center text-gray-400">រកមិនឃើញបុគ្គលិកទេ។</td></tr>`;
     }
@@ -652,15 +680,15 @@
 
           document.getElementById("workerDetailTableBody").innerHTML = data.days.map(d => {
             const rowBg = d.isToday ? "bg-indigo-50/50" : (d.stateType === "SUNDAY" ? "bg-sky-50/30" : (d.stateType === "HOLIDAY" ? "bg-purple-50/40" : (d.stateType === "UPCOMING" ? "text-gray-400" : "")));
-            const formatCell = val => val.includes("❌") ? `<span class="text-rose-500 font-bold">${val}</span>` : val;
+            const formatCell = val => String(val == null ? "" : val).includes("❌") ? `<span class="text-rose-500 font-bold">${esc(val)}</span>` : esc(val);
             return `
               <tr class="border-b ${rowBg}">
-                <td class="p-3 font-bold">${d.dayLabel} ${d.isToday ? '<span class="text-[10px] bg-indigo-600 text-white px-1.5 py-0.5 rounded">ថ្ងៃនេះ</span>' : ''}</td>
+                <td class="p-3 font-bold">${esc(d.dayLabel)} ${d.isToday ? '<span class="text-[10px] bg-indigo-600 text-white px-1.5 py-0.5 rounded">ថ្ងៃនេះ</span>' : ''}</td>
                 <td class="p-3">${formatCell(d.inAM)}</td><td class="p-3">${formatCell(d.outAM)}</td>
                 <td class="p-3">${formatCell(d.inPM)}</td><td class="p-3">${formatCell(d.outPM)}</td>
-                <td class="p-3 font-bold">${(d.ot1 + d.ot2) > 0 ? `<span class="text-indigo-600">${d.ot1}h / ${d.ot2}h</span>` : '-'}</td>
-                <td class="p-3"><span class="px-2 py-1 rounded-md font-semibold text-[11px] ${badgeMap[d.stateType]}">${d.note}</span></td>
-                <td class="p-3">${d.photo ? `<a href="${d.photo}" target="_blank" class="text-indigo-600 hover:underline font-bold">📷 មើលរូប</a>` : '-'}</td>
+                <td class="p-3 font-bold">${(d.ot1 + d.ot2) > 0 ? `<span class="text-indigo-600">${esc(d.ot1)}h / ${esc(d.ot2)}h</span>` : '-'}</td>
+                <td class="p-3"><span class="px-2 py-1 rounded-md font-semibold text-[11px] ${badgeMap[d.stateType] || ''}">${esc(d.note)}</span></td>
+                <td class="p-3">${d.photo ? `<a href="${esc(d.photo)}" target="_blank" rel="noopener" class="text-indigo-600 hover:underline font-bold">📷 មើលរូប</a>` : '-'}</td>
               </tr>`;
           }).join("");
         });
@@ -678,13 +706,13 @@
       const filtered = allMonthlyReport.filter(r => r.id.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.line.toLowerCase().includes(q));
       document.getElementById("monthlyTableBody").innerHTML = filtered.map(r => `
         <tr class="border-b hover:bg-indigo-50">
-          <td class="p-3 font-bold"><button onclick="openWorkerDetail('${r.id}')" class="text-indigo-600 hover:underline">${r.id}</button></td>
-          <td class="p-3 font-semibold">${r.name}</td><td class="p-3">${r.line}</td>
-          <td class="p-3 font-bold text-emerald-600">${r.workDays}</td><td class="p-3 font-bold text-rose-600">${r.absentDays}</td>
-          <td class="p-3">${r.lateCount}</td><td class="p-3">${r.earlyCount}</td>
-          <td class="p-3">${r.ot1}</td><td class="p-3">${r.ot2}</td>
-          <td class="p-3 font-bold text-sky-600">${r.sunHrs}h</td><td class="p-3 font-bold text-purple-600">${r.holHrs}h</td>
-          <td class="p-3 font-bold text-indigo-600">${r.totalOt}h</td>
+          <td class="p-3 font-bold"><button onclick="openWorkerDetail(${jsArg(r.id)})" class="text-indigo-600 hover:underline">${esc(r.id)}</button></td>
+          <td class="p-3 font-semibold">${esc(r.name)}</td><td class="p-3">${esc(r.line)}</td>
+          <td class="p-3 font-bold text-emerald-600">${esc(r.workDays)}</td><td class="p-3 font-bold text-rose-600">${esc(r.absentDays)}</td>
+          <td class="p-3">${esc(r.lateCount)}</td><td class="p-3">${esc(r.earlyCount)}</td>
+          <td class="p-3">${esc(r.ot1)}</td><td class="p-3">${esc(r.ot2)}</td>
+          <td class="p-3 font-bold text-sky-600">${esc(r.sunHrs)}h</td><td class="p-3 font-bold text-purple-600">${esc(r.holHrs)}h</td>
+          <td class="p-3 font-bold text-indigo-600">${esc(r.totalOt)}h</td>
         </tr>`).join("");
     }
 
@@ -708,15 +736,15 @@
       const filtered = allPayroll.filter(p => p.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q) || p.line.toLowerCase().includes(q));
       document.getElementById("payrollTableBody").innerHTML = filtered.map(p => `
         <tr class="border-b hover:bg-emerald-50">
-          <td class="p-3 font-bold"><button onclick="openWorkerDetail('${p.id}')" class="text-indigo-600 hover:underline">${p.id}</button></td>
-          <td class="p-3 font-semibold">${p.name}</td><td class="p-3">${p.line}</td>
-          <td class="p-3">${p.base}</td><td class="p-3">${p.workDays}</td><td class="p-3 text-rose-600 font-bold">${p.absent}</td>
-          <td class="p-3">${p.bonus}</td><td class="p-3">${p.allowance}</td><td class="p-3">${p.ot1}</td><td class="p-3">${p.ot2}</td>
-          <td class="p-3 text-sky-600 font-semibold">${p.sunPay}</td><td class="p-3 text-purple-600 font-semibold">${p.holPay}</td>
-          <td class="p-3 text-rose-600">${p.deduct}</td>
-          <td class="p-3 text-amber-700 font-bold">${p.nssfEmp}</td>
-          <td class="p-3 text-emerald-600 font-black text-sm">${p.net}</td>
-          <td class="p-3 text-indigo-600 font-semibold">${p.nssfComp}</td>
+          <td class="p-3 font-bold"><button onclick="openWorkerDetail(${jsArg(p.id)})" class="text-indigo-600 hover:underline">${esc(p.id)}</button></td>
+          <td class="p-3 font-semibold">${esc(p.name)}</td><td class="p-3">${esc(p.line)}</td>
+          <td class="p-3">${esc(p.base)}</td><td class="p-3">${esc(p.workDays)}</td><td class="p-3 text-rose-600 font-bold">${esc(p.absent)}</td>
+          <td class="p-3">${esc(p.bonus)}</td><td class="p-3">${esc(p.allowance)}</td><td class="p-3">${esc(p.ot1)}</td><td class="p-3">${esc(p.ot2)}</td>
+          <td class="p-3 text-sky-600 font-semibold">${esc(p.sunPay)}</td><td class="p-3 text-purple-600 font-semibold">${esc(p.holPay)}</td>
+          <td class="p-3 text-rose-600">${esc(p.deduct)}</td>
+          <td class="p-3 text-amber-700 font-bold">${esc(p.nssfEmp)}</td>
+          <td class="p-3 text-emerald-600 font-black text-sm">${esc(p.net)}</td>
+          <td class="p-3 text-indigo-600 font-semibold">${esc(p.nssfComp)}</td>
         </tr>`).join("");
     }
 
@@ -729,9 +757,9 @@
           allHolidays = data.holidays;
           document.getElementById("holidaysTableBody").innerHTML = allHolidays.length ? allHolidays.map(h => `
             <tr class="border-b hover:bg-slate-50">
-              <td class="p-3 font-bold text-indigo-700">${h.date}</td>
-              <td class="p-3 font-semibold">${h.name}</td>
-              <td class="p-3"><button onclick="deleteHoliday('${h.date}')" class="px-2 py-1 bg-rose-100 text-rose-700 rounded font-bold text-[11px]">🗑️ លុប</button></td>
+              <td class="p-3 font-bold text-indigo-700">${esc(h.date)}</td>
+              <td class="p-3 font-semibold">${esc(h.name)}</td>
+              <td class="p-3"><button onclick="deleteHoliday(${jsArg(h.date)})" class="px-2 py-1 bg-rose-100 text-rose-700 rounded font-bold text-[11px]">🗑️ លុប</button></td>
             </tr>`).join("") : `<tr><td colspan="3" class="p-4 text-center text-gray-400">មិនទាន់មានថ្ងៃបុណ្យជាតិក្នុងប្រព័ន្ធទេ។</td></tr>`;
         });
     }
