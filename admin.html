@@ -12,6 +12,14 @@
       #nssfPrintArea, #nssfPrintArea * { visibility: visible; }
       #nssfPrintArea { position: absolute; left: 0; top: 0; width: 100%; background: white; padding: 15px; }
       .no-print { display: none !important; }
+      body.print-report-monthly #tab-monthly, body.print-report-monthly #tab-monthly *,
+      body.print-report-payroll #tab-payroll, body.print-report-payroll #tab-payroll * { visibility: visible; }
+      body.print-report-monthly #tab-monthly, body.print-report-payroll #tab-payroll {
+        position: absolute; left: 0; top: 0; width: 100%; background: white !important; color: black !important; box-shadow: none !important; }
+      body.print-report-monthly #tab-monthly button, body.print-report-monthly #tab-monthly input,
+      body.print-report-payroll #tab-payroll button, body.print-report-payroll #tab-payroll input { display: none !important; }
+      body.print-report-monthly #tab-monthly *, body.print-report-payroll #tab-payroll * { color: black !important; background: white !important; }
+      body.print-report-monthly table, body.print-report-payroll table { font-size: 10px; }
     }
   </style>
 
@@ -102,7 +110,9 @@
           <h3 class="font-bold text-gray-800 text-lg">📋 តារាងវត្តមានប្រចាំថ្ងៃ</h3>
           <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
             <input type="date" id="filterDate" onchange="loadDashboard()" class="px-3 py-2 border rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500">
-            <input type="text" id="searchToday" oninput="filterTodayTables()" placeholder="🔍 ស្វែងរក..." class="px-3 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500 flex-1 md:w-48">
+            <input type="text" id="searchToday" oninput="filterTodayTables()" placeholder="🔍 ស្វែងរកឈ្មោះ/ID..." class="px-3 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500 flex-1 md:w-48">
+            <select id="filterTodayLine" onchange="filterTodayTables()" class="px-3 py-2 border rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="">គ្រប់ Line</option></select>
+            <select id="filterTodayShift" onchange="filterTodayTables()" class="px-3 py-2 border rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="">គ្រប់វេន</option></select>
             <button onclick="loadDashboard()" class="px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-bold rounded-xl text-xs transition">🔄 Refresh</button>
             <button onclick="exportTodayExcel()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition">📥 Excel</button>
           </div>
@@ -118,7 +128,11 @@
       </div>
 
       <div class="bg-white p-6 rounded-2xl shadow-sm border border-rose-100">
-        <h3 class="font-bold text-rose-600 text-base mb-3">❌ បញ្ជីបុគ្គលិកអវត្តមាន / មិនទាន់ស្កេនថ្ងៃនេះ</h3>
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
+          <h3 class="font-bold text-rose-600 text-base">❌ បញ្ជីបុគ្គលិកអវត្តមាន / មិនទាន់ស្កេនថ្ងៃនេះ</h3>
+          <button onclick="copyAbsentList()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition">📋 ចម្លងបញ្ជីផ្ញើ Telegram</button>
+        </div>
+        <p id="copyAbsentMsg" class="hidden text-xs font-bold text-emerald-600 mb-3"></p>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="bg-rose-50 text-rose-800 font-bold border-b">
@@ -175,7 +189,9 @@
         <div class="flex flex-col sm:flex-row justify-between items-center gap-3 mb-4">
           <h3 class="font-bold text-gray-800 text-lg">👥 បញ្ជីឈ្មោះបុគ្គលិកទាំងអស់</h3>
           <div class="flex gap-2 w-full sm:w-auto">
-            <input type="text" id="searchWorkers" oninput="renderWorkersTable()" placeholder="🔍 ស្វែងរកបុគ្គលិក..." class="px-3 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500 flex-1">
+            <input type="text" id="searchWorkers" oninput="renderWorkersTable()" placeholder="🔍 ស្វែងរកឈ្មោះ/ID..." class="px-3 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500 flex-1">
+            <select id="filterWorkerLine" onchange="renderWorkersTable()" class="px-3 py-2 border rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="">គ្រប់ Line</option></select>
+            <select id="filterWorkerShift" onchange="renderWorkersTable()" class="px-3 py-2 border rounded-xl text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500"><option value="">គ្រប់វេន</option></select>
             <button onclick="loadWorkers()" class="px-3 py-2 bg-indigo-50 text-indigo-600 font-bold rounded-xl text-xs">🔄</button>
             <button onclick="exportWorkersExcel()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs">📥 Excel</button>
           </div>
@@ -238,6 +254,7 @@
           <input type="text" id="searchMonthly" oninput="renderMonthlyTable()" placeholder="🔍 ស្វែងរក..." class="px-3 py-2 border rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500 flex-1">
           <button onclick="loadMonthlyReport()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition">🔄 បូកសរុបឡើងវិញ</button>
           <button onclick="exportMonthlyExcel()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition">📥 ទាញយក Excel</button>
+          <button onclick="printReport('monthly')" class="px-4 py-2 bg-slate-800 hover:bg-black text-white font-bold rounded-xl text-xs transition">🖨️ Print / PDF</button>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -269,6 +286,7 @@
             <button onclick="loadPayroll()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition">🔄 គណនាឡើងវិញ</button>
             <button onclick="openNssfForm()" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs transition">🏥 ទម្រង់ដាក់បង់ ប.ស.ស.</button>
             <button onclick="exportPayrollExcel()" class="px-3 py-2 bg-slate-800 hover:bg-black text-white font-bold rounded-xl text-xs transition">📥 Excel ប្រាក់ខែ</button>
+            <button onclick="printReport('payroll')" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition">🖨️ Print / PDF</button>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -520,23 +538,35 @@
           const workbook = XLSX.read(new Uint8Array(evt.target.result), { type: "array" });
           const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "" });
           const workersToUpload = [];
-          let skippedNoPin = 0;
+          const problems = [];
+          const seenInFile = {};
+          const existingIds = {};
+          allWorkers.forEach(w => { existingIds[(w.id || "").toString().trim().toUpperCase()] = true; });
           for (let i = 1; i < rows.length; i++) {
             const r = rows[i];
+            const rowNo = i + 1;
             const wId = (r[0] || "").toString().trim().toUpperCase();
             const wName = (r[1] || "").toString().trim();
-            if (!wId || !wName) continue;
+            if (!wId && !wName) continue;
+            if (!wId || !wName) { problems.push("ជួរទី " + rowNo + "៖ ខ្វះ " + (!wId ? "ID" : "ឈ្មោះ")); continue; }
             const wPin = (r[4] == null ? "" : r[4]).toString().trim();
-            if (!wPin) { skippedNoPin++; continue; }
+            if (!wPin) { problems.push("ជួរទី " + rowNo + " (" + wId + " " + wName + ")៖ គ្មាន PIN — រំលង"); continue; }
+            if (seenInFile[wId]) { problems.push("ជួរទី " + rowNo + " (" + wId + ")៖ ID ស្ទួនក្នុង file (ជួរទី " + seenInFile[wId] + ") — រំលង"); continue; }
+            if (existingIds[wId]) { problems.push("ជួរទី " + rowNo + " (" + wId + " " + wName + ")៖ ID មានក្នុងប្រព័ន្ធរួចហើយ — រំលង"); continue; }
+            const salaryRaw = (r[5] == null ? "" : r[5]).toString().trim();
+            if (salaryRaw !== "" && isNaN(Number(salaryRaw))) { problems.push("ជួរទី " + rowNo + " (" + wId + " " + wName + ")៖ ប្រាក់ខែមិនមែនលេខ (" + salaryRaw + ") — រំលង"); continue; }
+            if (salaryRaw === "") problems.push("ជួរទី " + rowNo + " (" + wId + " " + wName + ")៖ ប្រាក់ខែទទេ ប្រើ 208 ជំនួស");
+            seenInFile[wId] = rowNo;
             workersToUpload.push({
               id: wId, name: wName, line: (r[2] || "Line 1").toString().trim(), shift: (r[3] || "ព្រឹក").toString().trim(),
-              pin: wPin, salary: r[5] === "" ? 208 : Number(r[5]),
+              pin: wPin, salary: salaryRaw === "" ? 208 : Number(salaryRaw),
               allowance: r[6] === "" ? 0 : Number(r[6]), bonus: r[7] === "" ? 10 : Number(r[7]),
               nssfNo: (r[8] || "").toString().trim(), phone: (r[9] || "").toString().trim(), joinDate: parseExcelDate(r[10])
             });
           }
-          if (workersToUpload.length === 0) { alert("រកមិនឃើញទិន្នន័យបុគ្គលិកដែលមាន PIN ក្នុង Excel ទេ!" + (skippedNoPin ? " (រំលង " + skippedNoPin + " ជួរដែលគ្មាន PIN)" : "")); e.target.value = ""; return; }
-          if (!confirm("រកឃើញបុគ្គលិកចំនួន " + workersToUpload.length + " នាក់!" + (skippedNoPin ? " រំលង " + skippedNoPin + " ជួរដែលគ្មាន PIN។" : "") + " បញ្ចូលទៅក្នុងប្រព័ន្ធឥឡូវនេះ?")) { e.target.value = ""; return; }
+          const problemText = problems.length ? "\n\n⚠️ ជួរដែលមានបញ្ហា " + problems.length + " ជួរ៖\n" + problems.slice(0, 15).join("\n") + (problems.length > 15 ? "\n... និង " + (problems.length - 15) + " ជួរទៀត" : "") : "";
+          if (workersToUpload.length === 0) { alert("គ្មានជួរដែលត្រូវសម្រាប់បញ្ចូលទេ!" + problemText); e.target.value = ""; return; }
+          if (!confirm("រកឃើញបុគ្គលិកត្រូវចំនួន " + workersToUpload.length + " នាក់។" + problemText + "\n\nបន្តបញ្ចូលតែជួរដែលត្រូវឬទេ? (ចុច Cancel ដើម្បីបោះបង់ ហើយកែ file សិន)")) { e.target.value = ""; return; }
 
           const btnLabel = document.getElementById("importBtnLabel");
           btnLabel.innerText = "⏳ កំពុងបញ្ចូល " + workersToUpload.length + " នាក់...";
@@ -591,6 +621,42 @@
       exportAoaToExcel(rows, "Monthly_Payroll_NSSF_" + todayStr.substring(0, 7) + ".xlsx", "Payroll");
     }
 
+    // ===== Quick Win: ចម្រោះ / ចម្លងបញ្ជីអវត្តមាន / Print =====
+    function fillFilterOptions(selectId, values, allLabel) {
+      const sel = document.getElementById(selectId); if (!sel) return;
+      const current = sel.value;
+      const uniq = [...new Set(values.map(v => (v || "").toString().trim()).filter(Boolean))].sort();
+      sel.innerHTML = '<option value="">' + esc(allLabel) + '</option>' + uniq.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join("");
+      if (uniq.includes(current)) sel.value = current;
+    }
+    function buildAbsentText(dateVal, absent) {
+      if (!absent.length) return "✅ បញ្ជីអវត្តមាន ថ្ងៃទី " + dateVal + "\nមកធ្វើការគ្រប់គ្នា ១០០% គ្មានអ្នកអវត្តមានទេ។";
+      const lines = absent.map((w, i) => (i + 1) + ". " + w.workerId + " - " + w.name + " (" + (w.line || "-") + ")");
+      return "❌ បញ្ជីបុគ្គលិកអវត្តមាន / មិនទាន់ស្កេន\nថ្ងៃទី " + dateVal + " — សរុប " + absent.length + " នាក់\n" + lines.join("\n");
+    }
+    function copyAbsentList() {
+      const dateVal = document.getElementById("filterDate").value || todayStr;
+      const text = buildAbsentText(dateVal, allAbsentWorkers);
+      const msg = document.getElementById("copyAbsentMsg");
+      const done = () => { msg.innerText = "✅ ចម្លងរួចហើយ! បិទភ្ជាប់ (Paste) ក្នុង Telegram បានភ្លាម។"; msg.classList.remove("hidden"); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopyText(text, done));
+      } else fallbackCopyText(text, done);
+    }
+    function fallbackCopyText(text, done) {
+      const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) { alert(text); }
+      document.body.removeChild(ta);
+    }
+    function printReport(kind) {
+      document.body.classList.add("print-report-" + kind);
+      const cleanup = () => document.body.classList.remove("print-report-" + kind);
+      window.addEventListener("afterprint", cleanup, { once: true });
+      setTimeout(cleanup, 1000);
+      window.print();
+    }
+
     // ===== ១. វត្តមានប្រចាំថ្ងៃ =====
     function loadDashboard() {
       const dateVal = document.getElementById("filterDate").value;
@@ -608,8 +674,14 @@
 
     function filterTodayTables() {
       const q = document.getElementById("searchToday").value.toLowerCase();
-      const fp = allTodayRecords.filter(r => r.workerId.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.line.toLowerCase().includes(q));
-      const fa = allAbsentWorkers.filter(r => r.workerId.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.line.toLowerCase().includes(q));
+      fillFilterOptions("filterTodayLine", [...allTodayRecords, ...allAbsentWorkers].map(r => r.line), "គ្រប់ Line");
+      fillFilterOptions("filterTodayShift", [...allTodayRecords, ...allAbsentWorkers].map(r => r.shift), "គ្រប់វេន");
+      const lineF = document.getElementById("filterTodayLine").value;
+      const shiftF = document.getElementById("filterTodayShift").value;
+      const match = r => (r.workerId.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || (r.line || "").toLowerCase().includes(q))
+        && (!lineF || r.line === lineF) && (!shiftF || r.shift === shiftF);
+      const fp = allTodayRecords.filter(match);
+      const fa = allAbsentWorkers.filter(match);
       document.getElementById("todayTableBody").innerHTML = fp.length ? fp.map(r => `
         <tr class="border-b hover:bg-slate-50">
           <td class="p-3 font-bold"><button onclick="openWorkerDetail(${jsArg(r.workerId)})" class="text-indigo-600 hover:underline">${esc(r.workerId)}</button></td>
@@ -638,11 +710,16 @@
 
     function renderWorkersTable() {
       const q = document.getElementById("searchWorkers").value.toLowerCase();
-      const filtered = allWorkers.filter(w => w.id.toLowerCase().includes(q) || w.name.toLowerCase().includes(q) || w.line.toLowerCase().includes(q) || (w.phone && w.phone.includes(q)));
+      fillFilterOptions("filterWorkerLine", allWorkers.map(w => w.line), "គ្រប់ Line");
+      fillFilterOptions("filterWorkerShift", allWorkers.map(w => w.shift), "គ្រប់វេន");
+      const lineF = document.getElementById("filterWorkerLine").value;
+      const shiftF = document.getElementById("filterWorkerShift").value;
+      const filtered = allWorkers.filter(w => (w.id.toLowerCase().includes(q) || w.name.toLowerCase().includes(q) || (w.line || "").toLowerCase().includes(q) || (w.phone && w.phone.includes(q)))
+        && (!lineF || w.line === lineF) && (!shiftF || w.shift === shiftF));
       document.getElementById("workersTableBody").innerHTML = filtered.length ? filtered.map(w => `
         <tr class="border-b hover:bg-slate-50">
           <td class="p-3 font-bold">${esc(w.id)}</td>
-          <td class="p-3"><div class="font-semibold">${esc(w.name)}</div><div class="text-[10px] text-gray-400">${esc(w.line)}</div></td>
+          <td class="p-3"><div class="font-semibold">${esc(w.name)}</div><div class="text-[10px] text-gray-400">${esc(w.line)}${w.shift ? " • វេន " + esc(w.shift) : ""}</div></td>
           <td class="p-3 font-mono font-semibold">${w.phone ? `<a href="tel:${esc(w.phone)}" class="text-indigo-600 hover:underline">${esc(w.phone)}</a>` : '<span class="text-gray-300">-</span>'}</td>
           <td class="p-3 text-[11px]">${w.joinDate ? esc(w.joinDate) : '<span class="text-gray-300">-</span>'}</td>
           <td class="p-3 text-[10px]">
